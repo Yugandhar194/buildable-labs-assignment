@@ -51,7 +51,7 @@ async def normal(args):
 def compare():
     rng=random.Random(1910); count=32
     drivers=[(rng.uniform(0,8),rng.uniform(0,8),rng.uniform(18,34)) for _ in range(50)]
-    orders=[(rng.uniform(0,8),rng.uniform(0,8),rng.uniform(28,55)) for _ in range(count)]
+    orders=[(rng.uniform(0,8),rng.uniform(0,8),rng.uniform(8,18)) for _ in range(count)]
     outcomes={}
     for mode in ("nearest","ai"):
         available=set(range(50)); distance=0; ontime=0

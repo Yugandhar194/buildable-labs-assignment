@@ -32,7 +32,7 @@ Run locally instead with Python 3.12: `pip install -r simulator/requirements.txt
 
 ## Features and reproduction
 
-1. **Live map and zones:** start Compose; the map displays the seeded Pune fleet and order pins. Filter/inspect the driver roster and click a driver for current coordinates.
+1. **Live map and zones:** start Compose; the map displays the seeded Pune fleet, delivery pins and five zone overlays. Select a driver to draw its stored last-30-minute GPS trail.
 2. **GPS stream and history:** run `shift` in another terminal. The simulator posts location samples; API broadcasts WebSocket events and persists every accepted fix in `location_history`. Driver history is available at `GET /drivers/{id}/history` for the last 30 minutes.
 3. **Order lifecycle:** create an order in the UI; assign an available driver from its queue row; API transitions created → assigned. Open `/?driver=D001` in another tab to accept/reject within 30 seconds, then update pickup/delivery status. Use `POST /orders/{id}/status` with `{"status":"picked_up"}` then `{"status":"delivered"}`.
 4. **Concurrency:** `docker compose exec backend pytest -q` fires 20 simultaneous assignment attempts for one driver. Exactly one request should return 200; the other requests return 409.
@@ -59,7 +59,7 @@ Do not copy assumed numbers into an assessment. Record the machine, Docker versi
 | Driver-count limit | increase `scale --drivers N` until first error or p95 exceeds 2 s; note first failing component | TODO: run on target laptop |
 | AI vs nearest | run `simulator compare`; report same-seed on-time count and total km; deadlines in the test are intentionally tight (8–18 min) | TODO: run and record output |
 
-The comparison script uses a repeatable synthetic scenario and explicitly reports that it is not a real-traffic benchmark. Do not claim an AI advantage unless the output supports it.
+The comparison script uses a repeatable synthetic scenario and explicitly reports that it is not a real-traffic benchmark. The recommendation engine is an explainable ETA/zone heuristic, not a hosted generative model; the copilot queries live database rows deterministically to avoid hallucinated operational facts. Do not claim an AI advantage unless the output supports it.
 
 ## Project structure
 
