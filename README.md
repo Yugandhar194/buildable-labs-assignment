@@ -10,7 +10,7 @@ Requirements: Docker Desktop / Docker Engine with Compose, 4 GB RAM, ports 5173/
 docker compose up --build
 ```
 
-Open **http://localhost:5173** (dispatcher), **http://localhost:8000/docs** (API), **http://localhost:8000/health** (health). The API seed endpoint creates 50 Pune-area drivers and 32 orders. Run `curl -X POST http://localhost:8000/seed` once after startup to reset deterministic demo data.
+Open **http://localhost:5173** (dispatcher), **http://localhost:8000/docs** (API), **http://localhost:8000/health** (health). On first boot the API automatically seeds 50 Pune-area drivers and 32 orders. Run `curl -X POST http://localhost:8000/seed` to reset deterministic demo data.
 
 ## Simulator commands
 
@@ -34,12 +34,12 @@ Run locally instead with Python 3.12: `pip install -r simulator/requirements.txt
 
 1. **Live map and zones:** start Compose; the map displays the seeded Pune fleet and order pins. Filter/inspect the driver roster and click a driver for current coordinates.
 2. **GPS stream and history:** run `shift` in another terminal. The simulator posts location samples; API broadcasts WebSocket events and persists every accepted fix in `location_history`. Driver history is available at `GET /drivers/{id}/history` for the last 30 minutes.
-3. **Order lifecycle:** create an order in the UI; assign an available driver from its queue row; API transitions created → assigned. Use `POST /orders/{id}/status` with `{"status":"picked_up"}` then `{"status":"delivered"}`.
+3. **Order lifecycle:** create an order in the UI; assign an available driver from its queue row; API transitions created → assigned. Open `/?driver=D001` in another tab to accept/reject within 30 seconds, then update pickup/delivery status. Use `POST /orders/{id}/status` with `{"status":"picked_up"}` then `{"status":"delivered"}`.
 4. **Concurrency:** `docker compose exec backend pytest -q` fires 20 simultaneous assignment attempts for one driver. Exactly one request should return 200; the other requests return 409.
 5. **AI recommendations:** choose **AI suggest** on an unassigned order. The top three available drivers include geodesic distance, estimated ETA and reason. These are deterministic and key-free.
 6. **Ops copilot:** open AI copilot and ask about at-risk orders, zone availability or order status counts. Responses are built from database rows only.
 7. **Incidents:** select a driver, enter "Heavy traffic, 15 minute delay", submit. The incident is classified and assigned orders' ETAs are incremented.
-8. **Driver mobile workflow:** API lifecycle/status endpoints and incident endpoint are ready for a driver client; open a second browser at `/?driver=D001` to identify a driver in the demo. (The dedicated accept/reject-within-30-seconds mobile workflow remains a known gap.)
+8. **Driver mobile workflow:** Open `/?driver=D001` in a second tab for the responsive driver view. It shows pending assignments, enforces a 30-second accept/reject window, supports pickup/delivery updates and browser speech-to-text with typed fallback.
 9. **Offline mode:** location ingestion accepts an offline marker but durable client-side ordered replay and missed-event replay are not implemented in this first pass.
 
 ## Automated checks
@@ -72,7 +72,7 @@ The comparison script uses a repeatable synthetic scenario and explicitly report
 ## Current limitations to close before submission
 
 - Dedicated mobile driver experience (assignment accept/reject 30-second timer, pickup/delivery controls and browser voice capture).
-- True OSRM road-following polyline ingestion; current simulator path is deterministic and road-like, not OSRM-snapped.
+- The simulator requests real road geometry from the public OSRM demo server, with a deterministic fallback if the demo server is unavailable.
 - Offline queue + ordered replay and dispatcher missed-event replay (Phase 3).
 - Run and record latency, scale and comparison measurements on the demo laptop.
 - Add integration coverage for incident ETA changes and order lifecycle transitions.

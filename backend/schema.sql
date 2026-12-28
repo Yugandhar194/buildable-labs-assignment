@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY, customer TEXT NOT NULL, zone TEXT NOT NULL,
   lat DOUBLE PRECISION NOT NULL, lon DOUBLE PRECISION NOT NULL,
   deadline TIMESTAMPTZ NOT NULL, status TEXT NOT NULL DEFAULT 'created',
-  driver_id TEXT REFERENCES drivers(id), eta TIMESTAMPTZ,
+  driver_id TEXT REFERENCES drivers(id), eta TIMESTAMPTZ, assigned_at TIMESTAMPTZ, accepted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(), delivered_at TIMESTAMPTZ,
   location GEOGRAPHY(POINT,4326)
 );

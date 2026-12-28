@@ -20,6 +20,9 @@ async def lifespan(app):
     pool.open()
     with pool.connection() as conn:
         conn.execute("SELECT PostGIS_Version()")
+        seeded = conn.execute("SELECT EXISTS(SELECT 1 FROM drivers)").fetchone()[0]
+    if not seeded:
+        await seed()
     yield
     pool.close()
 
@@ -79,8 +82,8 @@ def drivers():
 @app.get("/orders")
 def orders():
     with pool.connection() as c:
-        rows=c.execute("""SELECT o.id,o.customer,o.zone,o.lat,o.lon,o.deadline,o.status,o.driver_id,o.eta FROM orders o ORDER BY o.deadline""").fetchall()
-        return [{"id":r[0],"customer":r[1],"zone":r[2],"lat":r[3],"lon":r[4],"deadline":r[5].isoformat(),"status":r[6],"driver_id":r[7],"eta":r[8].isoformat() if r[8] else None} for r in rows]
+        rows=c.execute("""SELECT o.id,o.customer,o.zone,o.lat,o.lon,o.deadline,o.status,o.driver_id,o.eta,o.assigned_at,o.accepted_at FROM orders o ORDER BY o.deadline""").fetchall()
+        return [{"id":r[0],"customer":r[1],"zone":r[2],"lat":r[3],"lon":r[4],"deadline":r[5].isoformat(),"status":r[6],"driver_id":r[7],"eta":r[8].isoformat() if r[8] else None,"assigned_at":r[9].isoformat() if r[9] else None,"accepted_at":r[10].isoformat() if r[10] else None} for r in rows]
 
 @app.post("/drivers")
 def create_driver(d: DriverIn):
@@ -121,7 +124,7 @@ def history(driver_id: str):
 async def assign(order_id: str, a: AssignIn):
     # Single conditional UPDATE is the serialization point: only one request can claim an available driver.
     with pool.connection() as c:
-        row=c.execute("""UPDATE orders SET driver_id=%s,status='assigned',eta=now()+interval '15 minutes'
+        row=c.execute("""UPDATE orders SET driver_id=%s,status='assigned',assigned_at=now(),accepted_at=NULL,eta=now()+interval '15 minutes'
           WHERE id=%s AND status='created' AND EXISTS(SELECT 1 FROM drivers WHERE id=%s AND status='available')
           RETURNING id""",(a.driver_id,order_id,a.driver_id)).fetchone()
         if not row: raise HTTPException(409,"Order or driver is no longer available")
@@ -129,6 +132,23 @@ async def assign(order_id: str, a: AssignIn):
         if not claimed: raise HTTPException(409,"Driver was claimed by another dispatcher")
     await broadcast({"type":"order.assigned","order_id":order_id,"driver_id":a.driver_id})
     return {"order_id":order_id,"driver_id":a.driver_id,"status":"assigned"}
+
+@app.post("/orders/{order_id}/respond")
+async def respond(order_id: str, payload: dict[str,str]):
+    action=payload.get("action")
+    if action not in {"accept","reject"}: raise HTTPException(400,"Action must be accept or reject")
+    with pool.connection() as c:
+        row=c.execute("SELECT driver_id,assigned_at,status FROM orders WHERE id=%s FOR UPDATE",(order_id,)).fetchone()
+        if not row or row[2]!="assigned": raise HTTPException(409,"No pending assignment")
+        if row[0] != payload.get("driver_id"): raise HTTPException(403,"Assignment belongs to another driver")
+        if row[1] and now()-row[1] > timedelta(seconds=30): raise HTTPException(410,"Assignment response window expired")
+        if action=="accept":
+            c.execute("UPDATE orders SET accepted_at=now() WHERE id=%s",(order_id,))
+        else:
+            c.execute("UPDATE orders SET status='created',driver_id=NULL,assigned_at=NULL,accepted_at=NULL,eta=NULL WHERE id=%s",(order_id,))
+            c.execute("UPDATE drivers SET status='available' WHERE id=%s",(row[0],))
+    await broadcast({"type":"order."+action,"order_id":order_id,"driver_id":row[0]})
+    return {"order_id":order_id,"action":action}
 
 @app.post("/orders/{order_id}/status")
 async def status(order_id: str, s: StatusIn):

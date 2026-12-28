@@ -11,6 +11,16 @@ def route_points(a,b,n=90):
     return [(a[0]+(b[0]-a[0])*i/n+math.sin(i/8)*0.00018,
              a[1]+(b[1]-a[1])*i/n+math.cos(i/8)*0.00018) for i in range(n+1)]
 
+async def road_route(client,a,b):
+    try:
+        url=f"https://router.project-osrm.org/route/v1/driving/{a[1]},{a[0]};{b[1]},{b[0]}?overview=full&geometries=geojson"
+        data=(await client.get(url,timeout=12)).json()
+        coords=data['routes'][0]['geometry']['coordinates']
+        if len(coords)>1: return [(lat,lon) for lon,lat in coords]
+    except Exception:
+        pass
+    return route_points(a,b)
+
 async def normal(args):
     cfg=json.loads(Path(args.scenario).read_text())
     rng=random.Random(cfg["seed"])
@@ -21,7 +31,7 @@ async def normal(args):
         paths={}
         for idx,d in enumerate(drivers[:args.drivers or cfg["drivers"]]):
             target=orders[idx%len(orders)]
-            paths[d["id"]]=route_points((d["lat"],d["lon"]),(target["lat"],target["lon"]))
+            paths[d["id"]]=await road_route(c,(d["lat"],d["lon"]),(target["lat"],target["lon"]))
         steps=max(len(p) for p in paths.values())
         for step in range(steps):
             jobs=[]
