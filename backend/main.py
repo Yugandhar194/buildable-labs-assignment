@@ -79,6 +79,15 @@ def drivers():
         return [rowdict(c.execute("SELECT 1").cursor if False else None,r) for r in []] if False else [
             {"id":r[0],"name":r[1],"status":r[2],"zone":r[3],"lat":r[4],"lon":r[5],"heading":r[6],"speed_kph":r[7],"updated_at":r[8].isoformat()} for r in rows]
 
+@app.get("/zones")
+def zones():
+    with pool.connection() as c:
+        rows=c.execute("""SELECT z.zone,
+          (SELECT count(*) FROM drivers d WHERE d.zone=z.zone) AS drivers,
+          (SELECT count(*) FROM orders o WHERE o.zone=z.zone) AS orders
+          FROM (SELECT zone FROM drivers UNION SELECT zone FROM orders) z ORDER BY z.zone""").fetchall()
+    return [{"zone":r[0],"drivers":r[1],"orders":r[2]} for r in rows]
+
 @app.get("/orders")
 def orders():
     with pool.connection() as c:
