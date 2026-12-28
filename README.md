@@ -80,4 +80,4 @@ The comparison script uses a repeatable synthetic scenario and explicitly report
 - The simulator requests real road geometry from the public OSRM demo server, with a deterministic fallback if the demo server is unavailable.
 - Offline queue + ordered replay and dispatcher missed-event replay (Phase 3).
 - Run and record latency and scale measurements on the demo laptop.
-- Add integration coverage for incident ETA changes and order lifecycle transitions.
+- Phase 3 offline replay and missed-event recovery remain bonus work.
