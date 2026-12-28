@@ -74,10 +74,10 @@ The comparison script uses a repeatable synthetic scenario and explicitly report
 - `/simulator` — deterministic Python simulator and comparison/scale commands
 - `DECISIONS.md` — architecture trade-offs
 - `PROMPTS.md` — prompt-sharing document
+- `DEMO_SCRIPT.md` — five-minute demo recording plan
 
-## Current limitations to close before submission
+## Remaining work before submission
 
 - The simulator requests real road geometry from the public OSRM demo server, with a deterministic fallback if the demo server is unavailable.
 - Offline queue + ordered replay and dispatcher missed-event replay (Phase 3).
 - Run and record latency and scale measurements on the demo laptop.
-- Phase 3 offline replay and missed-event recovery remain bonus work.
