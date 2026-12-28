@@ -221,21 +221,40 @@ async def copilot(payload: dict[str,Any]):
             pass
     return {"answer":answer,"data":data,"source":"live_database","model":os.getenv("OLLAMA_MODEL") if ollama else "deterministic-fallback"}
 
+@app.get("/incidents")
+def list_incidents():
+    with pool.connection() as c:
+        rows=c.execute("""SELECT i.id,i.driver_id,i.order_id,i.incident_type,i.description,i.lat,i.lon,i.delay_minutes,i.created_at
+          FROM incidents i ORDER BY i.created_at DESC LIMIT 30""").fetchall()
+    return [{"id":r[0],"driver_id":r[1],"order_id":r[2],"type":r[3],"description":r[4],"lat":r[5],"lon":r[6],
+             "delay_minutes":r[7],"created_at":r[8].isoformat()} for r in rows]
+
 @app.post("/incidents")
 async def incident(i: IncidentIn):
     text=i.text.lower()
     kinds=[("traffic","traffic"),("breakdown","vehicle_breakdown"),("flat tyre","vehicle_breakdown"),("accident","accident"),("weather","weather"),("blocked","road_closure")]
     kind=next((v for k,v in kinds if k in text),"operational_delay")
     m=re.search(r"(\d{1,3})\s*(?:min|minutes)",text); delay=int(m.group(1)) if m else (15 if kind!="operational_delay" else 10)
+    lat,lon=i.lat,i.lon
     with pool.connection() as c:
+        if (lat is None or lon is None) and i.driver_id:
+            location=c.execute("SELECT lat,lon FROM drivers WHERE id=%s",(i.driver_id,)).fetchone()
+            if location:
+                lat=lat if lat is not None else location[0]
+                lon=lon if lon is not None else location[1]
+        if (lat is None or lon is None) and i.order_id:
+            location=c.execute("SELECT lat,lon FROM orders WHERE id=%s",(i.order_id,)).fetchone()
+            if location:
+                lat=lat if lat is not None else location[0]
+                lon=lon if lon is not None else location[1]
         row=c.execute("""INSERT INTO incidents(driver_id,order_id,incident_type,description,lat,lon,delay_minutes)
-          VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id""",(i.driver_id,i.order_id,kind,i.text,i.lat,i.lon,delay)).fetchone()
+          VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id""",(i.driver_id,i.order_id,kind,i.text,lat,lon,delay)).fetchone()
         if i.order_id:
             c.execute("UPDATE orders SET eta=COALESCE(eta,now()+interval '15 minutes')+make_interval(mins=>%s) WHERE id=%s",(delay,i.order_id))
         elif i.driver_id:
             c.execute("UPDATE orders SET eta=COALESCE(eta,now()+interval '15 minutes')+make_interval(mins=>%s) WHERE driver_id=%s AND status IN ('assigned','picked_up')",(delay,i.driver_id))
     await broadcast({"type":"incident.created","incident_id":row[0],"delay_minutes":delay})
-    return {"id":row[0],"type":kind,"delay_minutes":delay,"eta_updated":bool(i.order_id or i.driver_id)}
+    return {"id":row[0],"type":kind,"delay_minutes":delay,"location":{"lat":lat,"lon":lon} if lat is not None and lon is not None else None,"eta_updated":bool(i.order_id or i.driver_id)}
 
 @app.websocket("/ws")
 async def websocket(ws: WebSocket):
