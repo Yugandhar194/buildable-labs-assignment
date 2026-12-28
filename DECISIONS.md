@@ -16,7 +16,7 @@
 **Trade-off:** Database state is the source of truth; application locks would fail across workers. The integration test fires 20 concurrent assignment requests and asserts exactly one success.
 
 ## 4. Map and routing
-**Chosen:** MapLibre GL with public OpenStreetMap-derived basemap. The simulator has deterministic road-like tracks and documents where to plug in OSRM route geometry.  
+**Chosen:** MapLibre GL with public OpenStreetMap-derived basemap. The simulator requests OSRM driving-route GeoJSON and falls back to a deterministic interpolated path if the public demo endpoint is unavailable.  
 **Alternatives:** Google Maps, Mapbox, Leaflet.  
 **Trade-off:** MapLibre is open-source and no key is required. Public tile/routing endpoints have fair-use and availability limits; production should self-host or use a permitted provider.
 

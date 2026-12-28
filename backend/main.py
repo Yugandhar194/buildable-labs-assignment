@@ -190,8 +190,11 @@ def copilot(payload: dict[str,Any]):
     q=str(payload.get("question","")).lower()
     with pool.connection() as c:
         if "miss" in q or "late" in q or "deadline" in q:
+            zone=next((z for z in ["North","South","East","West","Central"] if z.lower() in q),None)
             rows=c.execute("""SELECT o.id,o.zone,o.deadline,o.eta,d.name FROM orders o LEFT JOIN drivers d ON d.id=o.driver_id
-              WHERE o.status IN ('created','assigned','picked_up') AND (o.deadline<now()+interval '20 minutes' OR o.eta>o.deadline) ORDER BY o.deadline""").fetchall()
+              WHERE o.status IN ('created','assigned','picked_up')
+              AND (%s IS NULL OR lower(o.zone)=lower(%s))
+              AND (o.deadline<now()+interval '20 minutes' OR o.eta>o.deadline) ORDER BY o.deadline""",(zone,zone)).fetchall()
             items=[{"order_id":r[0],"zone":r[1],"deadline":r[2].isoformat(),"eta":r[3].isoformat() if r[3] else None,"driver":r[4]} for r in rows]
             return {"answer":f"{len(items)} active orders are at risk based on stored deadlines and ETAs.","data":items}
         if "zone" in q:

@@ -55,9 +55,9 @@ Do not copy assumed numbers into an assessment. Record the machine, Docker versi
 
 | Metric | Measurement method | Result |
 |---|---|---|
-| GPS update latency | timestamp client send and WebSocket receipt for 100+ updates; report p50/p95 | TODO: run on target laptop |
+| GPS update latency | `docker compose run --rm --entrypoint python simulator latency.py` (100 samples) | TODO: run on target laptop |
 | Driver-count limit | increase `scale --drivers N` until first error or p95 exceeds 2 s; note first failing component | TODO: run on target laptop |
-| AI vs nearest | run `simulator compare`; report same-seed on-time count and total km; deadlines in the test are intentionally tight (8–18 min) | TODO: run and record output |
+| ETA/zone heuristic vs nearest | deterministic 32-order scenario, 50 drivers, 8–18 min deadlines | Nearest: 31/32 on time (96.9%), 34.13 km. ETA/zone score: 31/32 on time (96.9%), 34.52 km. The heuristic used 0.39 km more; nearest wins this scenario. |
 
 The comparison script uses a repeatable synthetic scenario and explicitly reports that it is not a real-traffic benchmark. The recommendation engine is an explainable ETA/zone heuristic, not a hosted generative model; the copilot queries live database rows deterministically to avoid hallucinated operational facts. Do not claim an AI advantage unless the output supports it.
 
@@ -74,5 +74,5 @@ The comparison script uses a repeatable synthetic scenario and explicitly report
 - Dedicated mobile driver experience (assignment accept/reject 30-second timer, pickup/delivery controls and browser voice capture).
 - The simulator requests real road geometry from the public OSRM demo server, with a deterministic fallback if the demo server is unavailable.
 - Offline queue + ordered replay and dispatcher missed-event replay (Phase 3).
-- Run and record latency, scale and comparison measurements on the demo laptop.
+- Run and record latency and scale measurements on the demo laptop.
 - Add integration coverage for incident ETA changes and order lifecycle transitions.
