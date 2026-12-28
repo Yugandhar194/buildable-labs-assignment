@@ -61,7 +61,7 @@ def compare():
                 x,y,speed=drivers[d]; dist=math.hypot(ox-x,oy-y)*1.25
                 # AI score factors ETA, driver speed and zone affinity; rule is distance only.
                 eta=dist/speed*60+4
-                score=dist if mode=="nearest" else eta+ (0 if int(x)%2==int(ox)%2 else 2)
+                score=dist if mode=="nearest" else eta+ (0 if int(x)%2==int(ox)%2 else 1)
                 ranked.append((score,d,dist,eta))
             if not ranked: break
             _,d,dist,eta=min(ranked); available.remove(d); distance+=dist

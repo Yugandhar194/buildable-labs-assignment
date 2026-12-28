@@ -82,6 +82,11 @@ def drivers():
 @app.get("/orders")
 def orders():
     with pool.connection() as c:
+        expired=c.execute("""UPDATE orders SET status='created',driver_id=NULL,assigned_at=NULL,accepted_at=NULL,eta=NULL
+          WHERE status='assigned' AND accepted_at IS NULL AND assigned_at<now()-interval '30 seconds'
+          RETURNING driver_id""").fetchall()
+        for item in expired:
+            if item[0]: c.execute("UPDATE drivers SET status='available' WHERE id=%s",(item[0],))
         rows=c.execute("""SELECT o.id,o.customer,o.zone,o.lat,o.lon,o.deadline,o.status,o.driver_id,o.eta,o.assigned_at,o.accepted_at FROM orders o ORDER BY o.deadline""").fetchall()
         return [{"id":r[0],"customer":r[1],"zone":r[2],"lat":r[3],"lon":r[4],"deadline":r[5].isoformat(),"status":r[6],"driver_id":r[7],"eta":r[8].isoformat() if r[8] else None,"assigned_at":r[9].isoformat() if r[9] else None,"accepted_at":r[10].isoformat() if r[10] else None} for r in rows]
 

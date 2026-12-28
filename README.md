@@ -57,7 +57,7 @@ Do not copy assumed numbers into an assessment. Record the machine, Docker versi
 |---|---|---|
 | GPS update latency | timestamp client send and WebSocket receipt for 100+ updates; report p50/p95 | TODO: run on target laptop |
 | Driver-count limit | increase `scale --drivers N` until first error or p95 exceeds 2 s; note first failing component | TODO: run on target laptop |
-| AI vs nearest | run `simulator compare`; report same-seed on-time count and total km | TODO: run and record output |
+| AI vs nearest | run `simulator compare`; report same-seed on-time count and total km; deadlines in the test are intentionally tight (8–18 min) | TODO: run and record output |
 
 The comparison script uses a repeatable synthetic scenario and explicitly reports that it is not a real-traffic benchmark. Do not claim an AI advantage unless the output supports it.
 
