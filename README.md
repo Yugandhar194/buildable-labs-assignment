@@ -1,1 +1,78 @@
-# buildable-labs-assignment
+# Live Fleet Dispatch Console
+
+BuildableLabs Full-Stack Engineer assessment — real-time delivery fleet, dispatch map, PostGIS persistence, driver simulator and operations copilot.
+
+## Start everything
+
+Requirements: Docker Desktop / Docker Engine with Compose, 4 GB RAM, ports 5173/5432/8000 free.
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:5173** (dispatcher), **http://localhost:8000/docs** (API), **http://localhost:8000/health** (health). The API seed endpoint creates 50 Pune-area drivers and 32 orders. Run `curl -X POST http://localhost:8000/seed` once after startup to reset deterministic demo data.
+
+## Simulator commands
+
+Run the simulator container with the tools profile:
+
+```bash
+# Normal deterministic shift (50 drivers, GPS ticks, drops and jitter)
+docker compose run --rm simulator shift --speedup 10
+
+# Same fixed scenario, AI-style scoring vs nearest-driver baseline
+docker compose run --rm simulator compare
+
+# Scale test; increase count until laptop/database limits are reached
+docker compose run --rm simulator scale --drivers 500
+docker compose run --rm simulator scale --drivers 1000
+```
+
+Run locally instead with Python 3.12: `pip install -r simulator/requirements.txt`, then `python simulator/cli.py shift`, `python simulator/cli.py compare`, or `python simulator/cli.py scale --drivers 500`. Set `API_URL` if the API is not on localhost:8000.
+
+## Features and reproduction
+
+1. **Live map and zones:** start Compose; the map displays the seeded Pune fleet and order pins. Filter/inspect the driver roster and click a driver for current coordinates.
+2. **GPS stream and history:** run `shift` in another terminal. The simulator posts location samples; API broadcasts WebSocket events and persists every accepted fix in `location_history`. Driver history is available at `GET /drivers/{id}/history` for the last 30 minutes.
+3. **Order lifecycle:** create an order in the UI; assign an available driver from its queue row; API transitions created → assigned. Use `POST /orders/{id}/status` with `{"status":"picked_up"}` then `{"status":"delivered"}`.
+4. **Concurrency:** `docker compose exec backend pytest -q` fires 20 simultaneous assignment attempts for one driver. Exactly one request should return 200; the other requests return 409.
+5. **AI recommendations:** choose **AI suggest** on an unassigned order. The top three available drivers include geodesic distance, estimated ETA and reason. These are deterministic and key-free.
+6. **Ops copilot:** open AI copilot and ask about at-risk orders, zone availability or order status counts. Responses are built from database rows only.
+7. **Incidents:** select a driver, enter "Heavy traffic, 15 minute delay", submit. The incident is classified and assigned orders' ETAs are incremented.
+8. **Driver mobile workflow:** API lifecycle/status endpoints and incident endpoint are ready for a driver client; open a second browser at `/?driver=D001` to identify a driver in the demo. (The dedicated accept/reject-within-30-seconds mobile workflow remains a known gap.)
+9. **Offline mode:** location ingestion accepts an offline marker but durable client-side ordered replay and missed-event replay are not implemented in this first pass.
+
+## Automated checks
+
+```bash
+docker compose exec backend pytest -q
+docker compose run --rm simulator compare
+```
+
+## Measured results — fill after running on the target laptop
+
+Do not copy assumed numbers into an assessment. Record the machine, Docker version, driver count, test duration and raw output.
+
+| Metric | Measurement method | Result |
+|---|---|---|
+| GPS update latency | timestamp client send and WebSocket receipt for 100+ updates; report p50/p95 | TODO: run on target laptop |
+| Driver-count limit | increase `scale --drivers N` until first error or p95 exceeds 2 s; note first failing component | TODO: run on target laptop |
+| AI vs nearest | run `simulator compare`; report same-seed on-time count and total km | TODO: run and record output |
+
+The comparison script uses a repeatable synthetic scenario and explicitly reports that it is not a real-traffic benchmark. Do not claim an AI advantage unless the output supports it.
+
+## Project structure
+
+- `/web` — React + MapLibre dispatcher interface
+- `/backend` — FastAPI, WebSockets, PostgreSQL/PostGIS schema and API
+- `/simulator` — deterministic Python simulator and comparison/scale commands
+- `DECISIONS.md` — architecture trade-offs
+- `PROMPTS.md` — prompt-sharing document
+
+## Current limitations to close before submission
+
+- Dedicated mobile driver experience (assignment accept/reject 30-second timer, pickup/delivery controls and browser voice capture).
+- True OSRM road-following polyline ingestion; current simulator path is deterministic and road-like, not OSRM-snapped.
+- Offline queue + ordered replay and dispatcher missed-event replay (Phase 3).
+- Run and record latency, scale and comparison measurements on the demo laptop.
+- Add integration coverage for incident ETA changes and order lifecycle transitions.

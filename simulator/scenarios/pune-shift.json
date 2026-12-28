@@ -1,0 +1,11 @@
+{
+  "name": "Pune weekday shift",
+  "seed": 1910,
+  "city": "Pune",
+  "orders": 32,
+  "drivers": 50,
+  "duration_seconds": 180,
+  "speedup": 10,
+  "signal_drop_every": 37,
+  "gps_noise_meters": 18
+}

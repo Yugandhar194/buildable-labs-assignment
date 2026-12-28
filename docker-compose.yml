@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: fleet
+      POSTGRES_USER: fleet
+      POSTGRES_PASSWORD: fleet
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data, ./backend/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fleet -d fleet"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://fleet:fleet@db:5432/fleet
+      CORS_ORIGINS: http://localhost:5173
+    ports: ["8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+  web:
+    build: ./web
+    ports: ["5173:5173"]
+    environment:
+      VITE_API_URL: http://localhost:8000
+    depends_on: [backend]
+  simulator:
+    build: ./simulator
+    profiles: ["tools"]
+    environment:
+      API_URL: http://backend:8000
+    depends_on: [backend]
+volumes:
+  pgdata:
