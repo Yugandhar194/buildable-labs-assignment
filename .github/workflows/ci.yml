@@ -1,0 +1,56 @@
+name: Fleet Console CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgis:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: fleet
+          POSTGRES_USER: fleet
+          POSTGRES_PASSWORD: fleet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fleet -d fleet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Initialize PostGIS schema
+        env:
+          PGPASSWORD: fleet
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          psql -h localhost -U fleet -d fleet -f backend/schema.sql
+      - name: Start API and run concurrency test
+        env:
+          DATABASE_URL: postgresql://fleet:fleet@localhost:5432/fleet
+          TEST_API_URL: http://127.0.0.1:8000
+        run: |
+          cd backend
+          uvicorn main:app --host 127.0.0.1 --port 8000 > /tmp/fleet-api.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/health && break
+            sleep 2
+          done
+          pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build dispatcher
+        working-directory: web
+        run: |
+          npm install
+          npm run build

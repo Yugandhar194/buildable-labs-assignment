@@ -23,6 +23,9 @@ docker compose run --rm simulator shift --speedup 10
 # Same fixed scenario, AI-style scoring vs nearest-driver baseline
 docker compose run --rm simulator compare
 
+# Measure GPS-to-WebSocket p50/p95 latency (100 updates)
+docker compose run --rm --entrypoint python simulator latency.py
+
 # Scale test; increase count until laptop/database limits are reached
 docker compose run --rm simulator scale --drivers 500
 docker compose run --rm simulator scale --drivers 1000
@@ -47,6 +50,7 @@ Run locally instead with Python 3.12: `pip install -r simulator/requirements.txt
 ```bash
 docker compose exec backend pytest -q
 docker compose run --rm simulator compare
+docker compose run --rm --entrypoint python simulator latency.py
 ```
 
 ## Measured results — fill after running on the target laptop
