@@ -10,6 +10,8 @@ Requirements: Docker Desktop / Docker Engine with Compose, 4 GB RAM, ports 5173/
 docker compose up --build
 ```
 
+For optional local LLM answers, run `docker compose --profile local-ai up --build -d`, then `docker compose exec ollama ollama pull qwen2.5:0.5b`. Without that profile, the copilot uses a deterministic live-database fallback.
+
 Open **http://localhost:5173** (dispatcher), **http://localhost:8000/docs** (API), **http://localhost:8000/health** (health). On first boot the API automatically seeds 50 Pune-area drivers and 32 orders. Run `curl -X POST http://localhost:8000/seed` to reset deterministic demo data.
 
 ## Simulator commands
@@ -63,7 +65,7 @@ Do not copy assumed numbers into an assessment. Record the machine, Docker versi
 | Driver-count limit | increase `scale --drivers N` until first error or p95 exceeds 2 s; note first failing component | TODO: run on target laptop |
 | ETA/zone heuristic vs nearest | deterministic 32-order scenario, 50 drivers, 8–18 min deadlines | Nearest: 31/32 on time (96.9%), 34.13 km. ETA/zone score: 31/32 on time (96.9%), 34.52 km. The heuristic used 0.39 km more; nearest wins this scenario. |
 
-The comparison script uses a repeatable synthetic scenario and explicitly reports that it is not a real-traffic benchmark. The recommendation engine is an explainable ETA/zone heuristic, not a hosted generative model; the copilot queries live database rows deterministically to avoid hallucinated operational facts. Do not claim an AI advantage unless the output supports it.
+The comparison script uses a repeatable synthetic scenario and explicitly reports that it is not a real-traffic benchmark. The recommendation engine is an explainable ETA/zone heuristic. The copilot can use the free local Ollama model `qwen2.5:0.5b` when enabled; otherwise it uses a deterministic live-database fallback. Its response always includes the underlying database records. Do not claim an AI advantage unless the output supports it.
 
 ## Project structure
 
@@ -75,7 +77,6 @@ The comparison script uses a repeatable synthetic scenario and explicitly report
 
 ## Current limitations to close before submission
 
-- Dedicated mobile driver experience (assignment accept/reject 30-second timer, pickup/delivery controls and browser voice capture).
 - The simulator requests real road geometry from the public OSRM demo server, with a deterministic fallback if the demo server is unavailable.
 - Offline queue + ordered replay and dispatcher missed-event replay (Phase 3).
 - Run and record latency and scale measurements on the demo laptop.

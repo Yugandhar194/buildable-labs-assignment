@@ -21,9 +21,9 @@
 **Trade-off:** MapLibre is open-source and no key is required. Public tile/routing endpoints have fair-use and availability limits; production should self-host or use a permitted provider.
 
 ## 5. AI and explainability
-**Chosen:** Deterministic recommendation scoring and database-grounded copilot responses as the no-key baseline. The ranking returns ETA, distance and a human-readable reason.  
+**Chosen:** Explainable ETA/zone scoring for top-three dispatch candidates, plus optional local Ollama (`qwen2.5:0.5b`) for natural-language copilot answers over live database records. A deterministic query fallback works without the model. The ranking returns ETA, distance and a human-readable reason.  
 **Alternatives:** Ollama local model, Gemini/Groq free tiers.  
-**Trade-off:** A local deterministic baseline always runs offline and never hallucinates. An LLM can be added behind the same interface, but should only summarize retrieved rows and must not invent facts.
+**Trade-off:** The deterministic fallback runs without a model and returns source rows. The optional local model is key-free but may produce imperfect summaries; the raw retrieved records remain visible for verification.
 
 ## 6. Voice notes
 **Chosen:** Browser speech-to-text where supported, with typed-text fallback. Incident extraction is deterministic keyword/number parsing.  
