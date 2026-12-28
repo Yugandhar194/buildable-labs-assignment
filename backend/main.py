@@ -127,14 +127,16 @@ def history(driver_id: str):
 
 @app.post("/orders/{order_id}/assign")
 async def assign(order_id: str, a: AssignIn):
-    # Single conditional UPDATE is the serialization point: only one request can claim an available driver.
-    with pool.connection() as c:
-        row=c.execute("""UPDATE orders SET driver_id=%s,status='assigned',assigned_at=now(),accepted_at=NULL,eta=now()+interval '15 minutes'
-          WHERE id=%s AND status='created' AND EXISTS(SELECT 1 FROM drivers WHERE id=%s AND status='available')
-          RETURNING id""",(a.driver_id,order_id,a.driver_id)).fetchone()
-        if not row: raise HTTPException(409,"Order or driver is no longer available")
-        claimed=c.execute("UPDATE drivers SET status='assigned' WHERE id=%s AND status='available' RETURNING id",(a.driver_id,)).fetchone()
-        if not claimed: raise HTTPException(409,"Driver was claimed by another dispatcher")
+    # Run blocking DB work in a worker thread so simultaneous requests can contend at the DB.
+    def claim():
+        with pool.connection() as c:
+            row=c.execute("""UPDATE orders SET driver_id=%s,status='assigned',assigned_at=now(),accepted_at=NULL,eta=now()+interval '15 minutes'
+              WHERE id=%s AND status='created' AND EXISTS(SELECT 1 FROM drivers WHERE id=%s AND status='available')
+              RETURNING id""",(a.driver_id,order_id,a.driver_id)).fetchone()
+            if not row: raise HTTPException(409,"Order or driver is no longer available")
+            claimed=c.execute("UPDATE drivers SET status='assigned' WHERE id=%s AND status='available' RETURNING id",(a.driver_id,)).fetchone()
+            if not claimed: raise HTTPException(409,"Driver was claimed by another dispatcher")
+    await asyncio.to_thread(claim)
     await broadcast({"type":"order.assigned","order_id":order_id,"driver_id":a.driver_id})
     return {"order_id":order_id,"driver_id":a.driver_id,"status":"assigned"}
 
