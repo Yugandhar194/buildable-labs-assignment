@@ -6,6 +6,27 @@ API=os.getenv("API_URL","http://localhost:8000")
 SCENARIO=Path(__file__).parent/"scenarios"/"pune-shift.json"
 # Pune city-centre road-network corridor; live routing can be refreshed from public OSRM.
 ORIGIN=(18.5204,73.8567)
+OFFLINE_QUEUE=Path(os.getenv("OFFLINE_QUEUE","simulator-offline-queue.json"))
+
+def queue_location(driver_id, payload):
+    queue=[]
+    if OFFLINE_QUEUE.exists():
+        queue=json.loads(OFFLINE_QUEUE.read_text())
+    queue.append({"driver_id":driver_id,"payload":payload,"queued_at":time.time()})
+    OFFLINE_QUEUE.write_text(json.dumps(queue))
+
+async def flush_location_queue(client):
+    if not OFFLINE_QUEUE.exists():
+        return 0
+    queue=json.loads(OFFLINE_QUEUE.read_text())
+    sent=0
+    while queue:
+        item=queue[0]
+        r=await client.post(f"/drivers/{item['driver_id']}/location",json=item["payload"])
+        r.raise_for_status()
+        queue.pop(0); OFFLINE_QUEUE.write_text(json.dumps(queue)); sent+=1
+    return sent
+
 def route_points(a,b,n=90):
     # Smooth road-like interpolation; simulator stores real GPS-shaped points.
     return [(a[0]+(b[0]-a[0])*i/n+math.sin(i/8)*0.00018,
@@ -26,6 +47,7 @@ async def normal(args):
     rng=random.Random(cfg["seed"])
     async with httpx.AsyncClient(base_url=API,timeout=20) as c:
         await c.post("/seed")
+        await flush_location_queue(c)
         drivers=(await c.get("/drivers")).json()
         orders=(await c.get("/orders")).json()
         paths={}
@@ -43,8 +65,13 @@ async def normal(args):
                 noise=cfg["gps_noise_meters"]/111000
                 if (step+j)%53==0: noise*=5
                 lat+=rng.uniform(-noise,noise); lon+=rng.uniform(-noise,noise)
-                jobs.append(c.post(f"/drivers/{did}/location",json={"lat":lat,"lon":lon,"heading":90,"speed_kph":28}))
-            await asyncio.gather(*jobs)
+                jobs.append((did,{"lat":lat,"lon":lon,"heading":90,"speed_kph":28}))
+            results=await asyncio.gather(*[c.post(f"/drivers/{did}/location",json=p) for did,p in jobs],return_exceptions=True)
+            for (did,payload),result in zip(jobs,results):
+                if isinstance(result,Exception) or result.status_code>=500:
+                    queue_location(did,payload)
+                elif result.status_code>=400:
+                    raise RuntimeError(f"GPS ingestion failed: {result.status_code} {result.text}")
             await asyncio.sleep(max(0.01,1/args.speedup))
         print(f"Completed deterministic shift: {len(paths)} drivers, {steps} GPS ticks, speedup={args.speedup}x")
 
@@ -72,16 +99,38 @@ def compare():
 async def scale(args):
     async with httpx.AsyncClient(base_url=API,timeout=30) as c:
         await c.post("/seed")
-        n=args.drivers
-        for start in range(50,n,50):
-            batch=min(50,n-start)
-            for j in range(batch):
-                i=start+j; lat=18.47+(i%100)*0.0001; lon=73.85+(i%100)*0.0001
-                await c.post("/drivers",json={"id":f"S{i+1:04}","name":f"Scale {i+1}","zone":"Scale","lat":lat,"lon":lon})
-        t=time.perf_counter()
-        drivers=(await c.get("/drivers")).json()
-        elapsed=(time.perf_counter()-t)*1000
-        print(json.dumps({"requested":n,"returned":len(drivers),"driver_list_latency_ms":round(elapsed,2),"status":"measured; inspect docker stats and increase --drivers until failure"},indent=2))
+        target=args.drivers
+        current=50
+        last_fail=None
+        latencies=[]
+        for start in range(50,target,50):
+            batch=min(50,target-start)
+            try:
+                for j in range(batch):
+                    i=start+j
+                    lat=18.47+(i%100)*0.0001; lon=73.85+(i%100)*0.0001
+                    r=await c.post("/drivers",json={"id":f"S{i+1:04}","name":f"Scale {i+1}","zone":"Scale","lat":lat,"lon":lon})
+                    r.raise_for_status()
+                current += batch
+                tick_times=[]
+                drivers=(await c.get("/drivers")).json()
+                selected=drivers[-min(50,len(drivers)):]
+                for d in selected:
+                    begin=time.perf_counter()
+                    r=await c.post(f"/drivers/{d['id']}/location",json={"lat":d["lat"],"lon":d["lon"],"heading":0,"speed_kph":20})
+                    r.raise_for_status()
+                    tick_times.append((time.perf_counter()-begin)*1000)
+                latencies.extend(tick_times)
+                sorted_ticks=sorted(latencies)
+                p95=sorted_ticks[max(0,int(len(sorted_ticks)*.95)-1)]
+                if p95>2000:
+                    last_fail={"at_drivers":current,"component":"gps-ingestion","reason":"p95 exceeded 2 seconds","p95_ms":round(p95,2)}
+                    break
+                print(json.dumps({"drivers":current,"gps_p95_ms":round(p95,2),"status":"ok"}),flush=True)
+            except Exception as exc:
+                last_fail={"at_drivers":current,"component":"api/database","reason":str(exc)}
+                break
+        print(json.dumps({"requested":target,"largest_successful_count":current,"first_failure":last_fail or {"at_drivers":current,"status":"target reached without failure"}},indent=2))
 
 async def main():
     p=argparse.ArgumentParser(); sub=p.add_subparsers(dest="cmd",required=True)

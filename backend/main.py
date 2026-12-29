@@ -20,6 +20,10 @@ async def lifespan(app):
     pool.open()
     with pool.connection() as conn:
         conn.execute("SELECT PostGIS_Version()")
+        conn.execute("""CREATE TABLE IF NOT EXISTS event_log (
+          id BIGSERIAL PRIMARY KEY, payload JSONB NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )""")
         seeded = conn.execute("SELECT EXISTS(SELECT 1 FROM drivers)").fetchone()[0]
     if not seeded:
         await seed()
@@ -30,6 +34,15 @@ app = FastAPI(title="Live Fleet Dispatch API", version="1.0.0", lifespan=lifespa
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS","http://localhost:5173").split(","), allow_methods=["*"], allow_headers=["*"])
 
 async def broadcast(event: dict):
+    event_id = None
+    with pool.connection() as c:
+        event_id = c.execute(
+            "INSERT INTO event_log(payload) VALUES(%s) RETURNING id",
+            (json.dumps(event),),
+        ).fetchone()[0]
+    event = {**event, "event_id": event_id}
+    with pool.connection() as c:
+        c.execute("UPDATE event_log SET payload=%s WHERE id=%s", (json.dumps(event), event_id))
     dead=[]
     for ws in list(clients):
         try: await ws.send_json(event)
@@ -267,7 +280,19 @@ async def incident(i: IncidentIn):
 
 @app.websocket("/ws")
 async def websocket(ws: WebSocket):
-    await ws.accept(); clients.add(ws)
+    await ws.accept()
+    clients.add(ws)
+    try:
+        last_event_id = int(ws.query_params.get("last_event_id", "0") or "0")
+    except ValueError:
+        last_event_id = 0
+    with pool.connection() as c:
+        rows = c.execute(
+            "SELECT payload FROM event_log WHERE id>%s ORDER BY id",
+            (last_event_id,),
+        ).fetchall()
+    for (payload,) in rows:
+        await ws.send_json(payload)
     try:
         while True: await ws.receive_text()
     except WebSocketDisconnect: clients.discard(ws)

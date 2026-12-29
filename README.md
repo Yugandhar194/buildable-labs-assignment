@@ -45,7 +45,7 @@ Run locally instead with Python 3.12: `pip install -r simulator/requirements.txt
 6. **Ops copilot:** open AI copilot and ask about at-risk orders, zone availability or order status counts. Responses are built from database rows only.
 7. **Incidents:** select a driver, enter "Heavy traffic, 15 minute delay", submit. The incident is classified and assigned orders' ETAs are incremented.
 8. **Driver mobile workflow:** Open `/?driver=D001` in a second tab for the responsive driver view. It shows pending assignments, enforces a 30-second accept/reject window, supports pickup/delivery updates and browser speech-to-text with typed fallback.
-9. **Offline mode:** location ingestion accepts an offline marker but durable client-side ordered replay and missed-event replay are not implemented in this first pass.
+9. **Offline mode:** the driver console queues status/acceptance updates in local storage and replays them in FIFO order after reconnecting. The simulator also persists failed GPS submissions and replays them before the next shift. Dispatcher WebSockets replay missed events from a durable `event_log` after reconnecting.
 
 ## Automated checks
 
@@ -76,8 +76,7 @@ The comparison script uses a repeatable synthetic scenario and explicitly report
 - `PROMPTS.md` — prompt-sharing document
 - `DEMO_SCRIPT.md` — five-minute demo recording plan
 
-## Remaining work before submission
+## Remaining measurements
 
-- The simulator requests real road geometry from the public OSRM demo server, with a deterministic fallback if the demo server is unavailable.
-- Offline queue + ordered replay and dispatcher missed-event replay (Phase 3).
-- Run and record latency and scale measurements on the demo laptop.
+- Run the latency and scale commands on the target laptop and paste the exact machine/Docker version and raw output into the measurement table.
+- The public OSRM demo endpoint is used for real-road geometry, with a deterministic local fallback if it is unavailable.

@@ -28,3 +28,10 @@ CREATE TABLE IF NOT EXISTS incidents (
   incident_type TEXT NOT NULL, description TEXT NOT NULL, lat DOUBLE PRECISION, lon DOUBLE PRECISION,
   delay_minutes INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS event_log (
+  id BIGSERIAL PRIMARY KEY,
+  payload JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS event_log_created_idx ON event_log(id);
