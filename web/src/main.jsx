@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';import DriverApp from './DriverApp.jsx';
-import{createRoot}from'react-dom/client';import maplibregl from'maplibre-gl';import{Activity,Truck,Package,Radio,Brain,Plus,Navigation,Clock,AlertTriangle,Send,CheckCircle2,MapPin}from'lucide-react';import'maplibre-gl/dist/maplibre-gl.css';import'./style.css';
+import{createRoot}from'react-dom/client';import * as maplibregl from'maplibre-gl';import{Activity,Truck,Package,Radio,Brain,Plus,Navigation,Clock,AlertTriangle,Send,CheckCircle2,MapPin}from'lucide-react';import'maplibre-gl/dist/maplibre-gl.css';import'./style.css';
 const API=import.meta.env.VITE_API_URL||'http://localhost:8000';
 function App(){
  const mapEl=useRef(null),map=useRef(null),markers=useRef({});const[drivers,setDrivers]=useState([]),[orders,setOrders]=useState([]),[incidents,setIncidents]=useState([]),[selected,setSelected]=useState(null),[tab,setTab]=useState('dispatch'),[question,setQuestion]=useState('Which orders are at risk of missing their deadline?'),[answer,setAnswer]=useState(null),[note,setNote]=useState(''),[toast,setToast]=useState(''),[newOrder,setNewOrder]=useState(false);
